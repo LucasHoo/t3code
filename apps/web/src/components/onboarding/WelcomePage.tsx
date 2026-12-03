@@ -388,21 +388,7 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
           .
         </T>
       ) : (
-        <>
-          {telemetryOff}{" "}
-          <T>
-            See the{" "}
-            <a
-              className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
-              href={PRIVACY_POLICY_URL}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              privacy policy
-            </a>
-            .
-          </T>
-        </>
+        telemetryOff
       )}
     </p>
   );

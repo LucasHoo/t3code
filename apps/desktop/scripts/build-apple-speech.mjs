@@ -12,8 +12,8 @@ const hostPlatform = process.platform;
 const { values } = NodeUtil.parseArgs({
   options: { output: { type: "string" }, arch: { type: "string", default: hostArch } },
 });
-// Packaging passes --output and must not ship without the helper; dev builds only lose the option.
-const required = values.output !== undefined;
+// Packaging passes --output and must not ship without the helper unless explicitly skipped locally.
+const required = values.output !== undefined && process.env.T3CODE_SKIP_APPLE_SPEECH !== "1";
 
 if (hostPlatform !== "darwin") {
   if (required) throw new Error("The Apple Speech helper can only be built on macOS.");
