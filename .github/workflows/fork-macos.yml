@@ -3,6 +3,14 @@ name: Fork macOS arm64
 on:
   workflow_dispatch:
     inputs:
+      runner:
+        description: "Apple Silicon runner image (try the other image if capacity is unavailable)"
+        required: true
+        default: macos-26
+        type: choice
+        options:
+          - macos-26
+          - macos-15
       create_draft_release:
         description: "Save to a draft Release (run against an existing v*-custom.* tag)"
         required: false
@@ -29,7 +37,7 @@ jobs:
   build:
     if: github.repository == 'LucasHoo/t3code'
     name: Build macOS arm64 installer
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 90
     outputs:
       version: ${{ steps.version.outputs.version }}

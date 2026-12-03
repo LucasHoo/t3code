@@ -5,6 +5,7 @@ This fork builds unsigned macOS Apple Silicon (arm64) installers on GitHub-hoste
 ## Build and download
 
 - Open **Actions → Fork macOS arm64 → Run workflow**, select the branch to build, and run it. Pushing code, updating a PR, and pushing a tag do not start builds. A manual run does not cancel a build already running for the same ref.
+- The **runner** selection defaults to `macos-26`. Both choices are Apple Silicon machines and produce arm64 installers. If GitHub reports that no runner acquired the job, retry manually with the other image; selecting an image cannot guarantee available capacity. A run with no steps and a runner-acquisition annotation failed before building the code.
 - Download the `macos-arm64-<version>` artifact from the finished run. It contains a DMG, a ZIP, and `SHA256SUMS.txt`; artifacts expire after 14 days.
 - Before packaging, the workflow typechecks the desktop, server, and web packages and runs focused privacy, local-authentication, and packaging tests. It then verifies both archive formats and checksums. It does not launch the packaged app or replace the full upstream test suite.
 
@@ -27,7 +28,7 @@ The draft is intentional: the source still contains upstream branding. Before di
 1. Authenticate locally when ready to push. Cloning this public fork does not require authentication.
 2. Push this workflow to your fork, then open its **Actions** tab and enable workflows if GitHub shows the fork-workflow consent screen.
 3. Merge the reviewed workflow and source changes into the default branch (`main`). GitHub exposes **Run workflow** only after the workflow exists there. Then manually select the branch to build under **Actions → Fork macOS arm64**.
-4. The upstream CI and mobile fingerprint jobs are restricted to the upstream repository because they use its Blacksmith runners. This fork's desktop build uses the standard `macos-15` arm64 runner.
+4. The upstream CI and mobile fingerprint jobs are restricted to the upstream repository because they use its Blacksmith runners. This fork's desktop build uses standard GitHub-hosted arm64 runners.
 
 The built-in token needs repository content write permission only for the release job. An organization policy can restrict Actions or prevent release creation; check the failed run before changing permissions.
 
