@@ -1,19 +1,20 @@
 name: Fork macOS arm64
 
 on:
-  push:
-    branches: [main, "codex/**"]
-    tags: ["v*-custom.*"]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      create_draft_release:
+        description: "Save to a draft Release (run against an existing v*-custom.* tag)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: fork-macos-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: fork-macos-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   DO_NOT_TRACK: "1"
@@ -77,8 +78,14 @@ jobs:
       - name: Resolve and validate build version
         id: version
         shell: bash
+        env:
+          CREATE_DRAFT_RELEASE: ${{ inputs.create_draft_release }}
         run: |
           set -euo pipefail
+          if [[ "$CREATE_DRAFT_RELEASE" == true && "$GITHUB_REF" != refs/tags/* ]]; then
+            echo '::error::Select an existing v*-custom.* tag when saving a draft Release.'
+            exit 1
+          fi
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
             version="${GITHUB_REF_NAME#v}"
             if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-custom\.[0-9]+$ ]]; then
@@ -129,7 +136,7 @@ jobs:
   release:
     name: Save tagged build to draft release
     needs: build
-    if: github.repository == 'LucasHoo/t3code' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.repository == 'LucasHoo/t3code' && inputs.create_draft_release && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
