@@ -1,0 +1,146 @@
+name: Fork macOS arm64
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*-custom.*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-macos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  DO_NOT_TRACK: "1"
+  T3CODE_TELEMETRY_ENABLED: "false"
+  T3CODE_TELEMETRY_CHANNEL: dev
+  T3CODE_DESKTOP_SIGNED: "false"
+  T3CODE_DESKTOP_UPDATE_REPOSITORY: ${{ github.repository }}
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+  NODE_OPTIONS: --max-old-space-size=4096
+
+jobs:
+  build:
+    if: github.repository == 'LucasHoo/t3code'
+    name: Build macOS arm64 installer
+    runs-on: macos-15
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout without vendored reference repositories
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Require Apple Silicon runner
+        run: test "$(uname -m)" = arm64
+
+      - name: Setup build dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --frozen-lockfile --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+
+      - name: Setup Rust for native helpers
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin
+
+      - name: Resolve and validate build version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-custom\.[0-9]+$ ]]; then
+              echo '::error::Use a tag such as v0.1.13-custom.1'
+              exit 1
+            fi
+          else
+            base_version="$(node -p "require('./apps/desktop/package.json').version.split('-')[0]")"
+            version="${base_version}-custom.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          fi
+          node .github/scripts/set-release-version.cjs "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build unsigned DMG and ZIP
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.version }}
+        run: >-
+          vp run dist:desktop:artifact
+          --platform mac --target dmg --arch arm64
+          --build-version "$BUILD_VERSION"
+          --output-dir release/fork-macos --verbose
+
+      - name: Verify installers and write checksums
+        shell: bash
+        working-directory: release/fork-macos
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          dmgs=(*-arm64.dmg)
+          zips=(*-arm64.zip)
+          test "${#dmgs[@]}" -eq 1
+          test "${#zips[@]}" -eq 1
+          hdiutil verify "${dmgs[0]}"
+          unzip -tq "${zips[0]}"
+          shasum -a 256 "${dmgs[0]}" "${zips[0]}" > SHA256SUMS.txt
+
+      - name: Upload personal build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-arm64-${{ steps.version.outputs.version }}
+          path: |
+            release/fork-macos/*-arm64.dmg
+            release/fork-macos/*-arm64.zip
+            release/fork-macos/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Save tagged build to draft release
+    needs: build
+    if: github.repository == 'LucasHoo/t3code' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified installers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-arm64-${{ needs.build.outputs.version }}
+          path: installers
+
+      - name: Verify checksums
+        working-directory: installers
+        run: sha256sum --check SHA256SUMS.txt
+
+      # Retain a private draft until this fork has its own application branding.
+      - name: Create or update draft release
+        working-directory: installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --prerelease \
+              --title "Personal macOS arm64 build $GITHUB_REF_NAME" \
+              --notes 'Unofficial personal build derived from pingdotgg/t3code. Not affiliated with T3 Tools, Inc. Unsigned and not notarized. Privacy-related source modifications are not part of this packaging setup. Replace upstream application branding before publishing this draft.'
+          fi
+          gh release upload "$GITHUB_REF_NAME" ./*.dmg ./*.zip SHA256SUMS.txt --clobber
