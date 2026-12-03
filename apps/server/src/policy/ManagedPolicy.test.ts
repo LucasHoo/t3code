@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import {
@@ -10,6 +11,7 @@ import {
   ProviderInstanceId,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { applyPersonalBuildPolicy } from "@t3tools/shared/managedPolicyFile";
 
 import { BUILT_IN_DRIVERS } from "../provider/builtInDrivers.ts";
 import * as ManagedPolicy from "./ManagedPolicy.ts";
@@ -492,3 +494,39 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
       }),
   );
 });
+
+it.effect("personal policy locks feedback off and leaves direct remote clients available", () =>
+  Effect.gen(function* () {
+    const policy = yield* ManagedPolicy.fromDocument(
+      "builtin:personal-build",
+      applyPersonalBuildPolicy(undefined),
+    );
+    const settings = policy.settings.applyLocks({
+      ...DEFAULT_SERVER_SETTINGS,
+      agentFeedback: { mode: "auto" },
+    });
+    assert.equal(settings.agentFeedback.mode, "off");
+    assert.include(policy.summary?.lockedSettings ?? [], "agentFeedback.mode");
+    assert.equal(policy.summary?.limits?.connect, false);
+    assert.equal(policy.summary?.limits?.telemetry, false);
+    assert.isUndefined(policy.summary?.limits?.clients);
+  }),
+);
+
+it.effect("the production policy stays private without any machine policy file", () =>
+  Effect.gen(function* () {
+    const policy = yield* ManagedPolicy.ManagedPolicy;
+    assert.equal(policy.path, "builtin:personal-build");
+    assert.equal(policy.document?.limits?.telemetry, false);
+    assert.equal(policy.document?.limits?.connect, false);
+    assert.equal(policy.document?.limits?.updates?.mode, "off");
+  }).pipe(
+    Effect.provide(
+      ManagedPolicy.layer.pipe(
+        Layer.provide(FileSystem.layerNoop({ exists: () => Effect.succeed(false) })),
+        Layer.provide(NodeServices.layer),
+      ),
+    ),
+    Effect.provideService(HostProcess.Platform, "linux"),
+  ),
+);

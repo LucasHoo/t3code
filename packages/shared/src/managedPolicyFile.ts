@@ -17,6 +17,31 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as HostProcess from "./HostProcess.ts";
 
+/** Personal builds cannot enable upstream cloud services through saved settings or policy. */
+export function applyPersonalBuildPolicy(
+  document: ManagedPolicyDocument | undefined,
+): ManagedPolicyDocument {
+  return {
+    schemaVersion: 1,
+    ...document,
+    organization: document?.organization ?? "LucasHoo personal build",
+    settings: {
+      ...Object.fromEntries(
+        Object.entries(document?.settings ?? {}).filter(
+          ([path]) => path !== "agentFeedback" && !path.startsWith("agentFeedback."),
+        ),
+      ),
+      "agentFeedback.mode": { value: "off", locked: true },
+    },
+    limits: {
+      ...document?.limits,
+      connect: false,
+      telemetry: false,
+      updates: { mode: "off", allowNightly: false },
+    },
+  };
+}
+
 export class ManagedPolicyFileError extends Schema.TaggedError<ManagedPolicyFileError>()(
   "ManagedPolicyFileError",
   {

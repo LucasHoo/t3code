@@ -23,6 +23,7 @@ import {
   layerWindowsRegistry,
   readManagedPolicy,
   readManagedPolicyFile,
+  applyPersonalBuildPolicy,
 } from "@t3tools/shared/managedPolicyFile";
 
 import { telemetryChannel } from "../config.ts";
@@ -206,7 +207,10 @@ const make = Effect.gen(function* () {
       lockedSettings: policy.summary.lockedSettings,
     });
   }
-  return policy;
+  return yield* fromDocument(
+    policy.document === undefined ? "builtin:personal-build" : policy.path,
+    applyPersonalBuildPolicy(policy.document),
+  );
 });
 
 // A single-executable server resolves packages on disk only through `require`.

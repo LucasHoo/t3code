@@ -11,6 +11,7 @@ import * as HostProcess from "./HostProcess.ts";
 
 import {
   MACOS_MANAGED_PREFERENCES_PATH,
+  applyPersonalBuildPolicy,
   managedPolicyPath,
   readManagedPolicy,
   type RegistryKey,
@@ -355,4 +356,42 @@ describe("readManagedPolicy", () => {
         assert.isTrue(parent?.subkeys.includes("CurrentVersion"));
       }).pipe(Effect.provide(layerWindowsRegistry(() => import("ffi-rs")))),
   );
+});
+
+describe("personal build policy", () => {
+  it("disables cloud, telemetry, feedback and updates while retaining remote access", () => {
+    const document = applyPersonalBuildPolicy(undefined);
+    assert.equal(document.limits?.connect, false);
+    assert.equal(document.limits?.telemetry, false);
+    assert.deepEqual(document.limits?.updates, { mode: "off", allowNightly: false });
+    assert.deepEqual(document.settings?.["agentFeedback.mode"], { value: "off", locked: true });
+    assert.isUndefined(document.limits?.clients);
+  });
+
+  it("keeps administrator restrictions but cannot re-enable upstream cloud services", () => {
+    const document = applyPersonalBuildPolicy({
+      schemaVersion: 1,
+      organization: "Example Corp",
+      settings: {
+        agentFeedback: { value: { mode: "auto" }, locked: true },
+        "agentFeedback.mode": { value: "auto", locked: false },
+        enableProviderUpdateChecks: { value: false, locked: true },
+      },
+      limits: {
+        clients: ["desktop", "local-browser"],
+        connect: true,
+        telemetry: true,
+        updates: { mode: "auto", feedUrl: "https://updates.example.test/" },
+      },
+    });
+    assert.equal(document.organization, "Example Corp");
+    assert.deepEqual(document.limits?.clients, ["desktop", "local-browser"]);
+    assert.deepEqual(document.settings?.enableProviderUpdateChecks, { value: false, locked: true });
+    assert.equal(document.limits?.connect, false);
+    assert.equal(document.limits?.telemetry, false);
+    assert.equal(document.limits?.updates?.mode, "off");
+    assert.isUndefined(document.limits?.updates?.feedUrl);
+    assert.equal(document.settings?.["agentFeedback.mode"]?.value, "off");
+    assert.isUndefined(document.settings?.agentFeedback);
+  });
 });

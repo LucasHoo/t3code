@@ -2,7 +2,7 @@ name: Fork macOS arm64
 
 on:
   push:
-    branches: [main]
+    branches: [main, "codex/**"]
     tags: ["v*-custom.*"]
   pull_request:
     branches: [main]
@@ -55,6 +55,24 @@ jobs:
         with:
           toolchain: stable
           targets: aarch64-apple-darwin
+
+      - name: Check desktop, server and web types
+        run: >-
+          vp run --parallel --concurrency-limit 1
+          --filter @t3tools/desktop --filter t3 --filter @t3tools/web typecheck
+
+      - name: Verify privacy boundaries and local authentication
+        run: >-
+          vp test run
+          packages/shared/src/managedPolicyFile.test.ts
+          apps/server/src/policy/ManagedPolicy.test.ts
+          apps/server/src/cloud/publicConfig.test.ts
+          apps/server/src/telemetry/AnalyticsService.test.ts
+          apps/desktop/src/app/DesktopClerk.test.ts
+          apps/web/src/cloud/publicConfig.test.ts
+          apps/web/src/cloud/connectCliAuth.test.ts
+          apps/web/src/cloud/linkEnvironment.test.ts
+          scripts/build-desktop-artifact.test.ts
 
       - name: Resolve and validate build version
         id: version
@@ -141,6 +159,6 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" --verify-tag --draft --prerelease \
               --title "Personal macOS arm64 build $GITHUB_REF_NAME" \
-              --notes 'Unofficial personal build derived from pingdotgg/t3code. Not affiliated with T3 Tools, Inc. Unsigned and not notarized. Privacy-related source modifications are not part of this packaging setup. Replace upstream application branding before publishing this draft.'
+              --notes 'Unofficial personal build derived from pingdotgg/t3code. Not affiliated with T3 Tools, Inc. Unsigned and not notarized. Includes personal-build privacy restrictions; model-provider connections and explicitly configured diagnostic receivers remain separate. Replace upstream application branding before publishing this draft.'
           fi
           gh release upload "$GITHUB_REF_NAME" ./*.dmg ./*.zip SHA256SUMS.txt --clobber

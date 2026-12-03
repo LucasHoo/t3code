@@ -125,7 +125,7 @@ const analyticsLayerWith = (
     T3CODE_TELEMETRY_ENABLED: true,
   },
 ) =>
-  AnalyticsService.layer.pipe(
+  Layer.effect(AnalyticsService.AnalyticsService, AnalyticsService.make).pipe(
     Layer.provideMerge(
       ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-retry-" }),
     ),
@@ -368,7 +368,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         prefix: "t3-telemetry-base-",
       });
 
-      const layerTelemetry = AnalyticsService.layer.pipe(Layer.provideMerge(layerServerConfig));
+      const layerTelemetry = Layer.effect(
+        AnalyticsService.AnalyticsService,
+        AnalyticsService.make,
+      ).pipe(Layer.provideMerge(layerServerConfig));
       const layerConfig = ConfigProvider.layer(
         ConfigProvider.fromUnknown({
           T3CODE_TELEMETRY_ENABLED: true,
@@ -475,7 +478,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
       const layerServerConfig = ServerConfig.ServerConfig.layerTest(process.cwd(), {
         prefix: "t3-telemetry-disabled-",
       });
-      const layerTelemetry = AnalyticsService.layer.pipe(Layer.provideMerge(layerServerConfig));
+      const layerTelemetry = Layer.effect(
+        AnalyticsService.AnalyticsService,
+        AnalyticsService.make,
+      ).pipe(Layer.provideMerge(layerServerConfig));
       const layerConfig = ConfigProvider.layer(
         ConfigProvider.fromUnknown({
           T3CODE_TELEMETRY_ENABLED: false,
@@ -520,3 +526,13 @@ it("reports a WSL distro by its family, never by a name its user chose", () => {
   assert.equal(AnalyticsService.wslDistroFamily("Acme-Client-Secret-Ubuntu"), "other");
   assert.equal(AnalyticsService.wslDistroFamily("  "), undefined);
 });
+
+it.effect("the personal build sends no analytics and needs no identity or HTTP services", () =>
+  Effect.gen(function* () {
+    const analytics = yield* AnalyticsService.AnalyticsService;
+    assert.isFalse(yield* analytics.record("client.turn.requested", { model: "test" }));
+    assert.isFalse(yield* analytics.record("agent.feedback", {}, { anonymous: true }));
+    yield* analytics.recordOwners([{ source: "device", ownerId: "test-device" }], "client");
+    yield* analytics.flush;
+  }).pipe(Effect.provide(AnalyticsService.layer)),
+);

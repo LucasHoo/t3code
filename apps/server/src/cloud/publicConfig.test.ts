@@ -80,3 +80,24 @@ it("product opt-out disables relay tracing with either built-in or runtime crede
     null,
   );
 });
+
+it("personal builds ignore runtime and embedded relay tracing credentials", () => {
+  const config = {
+    tracesUrl: "https://traces.example.test",
+    tracesDataset: "test",
+    tracesToken: "test-token",
+  };
+  assert.equal(
+    resolveRelayClientTracingConfig(
+      {
+        T3CODE_TELEMETRY_ENABLED: "true",
+        T3CODE_OTEL_SDK_DISABLED: "false",
+        T3CODE_RELAY_CLIENT_OTLP_TRACES_URL: config.tracesUrl,
+        T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET: config.tracesDataset,
+        T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: config.tracesToken,
+      },
+      config,
+    ),
+    null,
+  );
+});

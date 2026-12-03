@@ -4,9 +4,9 @@ This fork builds unsigned macOS Apple Silicon (arm64) installers on GitHub-hoste
 
 ## Build and download
 
-- Push to `main`, open or update a PR targeting `main`, or manually run **Fork macOS arm64** under **Actions**.
+- Push to `main` or a `codex/**` development branch, open or update a PR targeting `main`, or manually run **Fork macOS arm64** under **Actions**.
 - Download the `macos-arm64-<version>` artifact from the finished run. It contains a DMG, a ZIP, and `SHA256SUMS.txt`; artifacts expire after 14 days.
-- The workflow verifies both archive formats and checksums. It does not launch the packaged app or replace the full upstream test suite.
+- Before packaging, the workflow typechecks the desktop, server, and web packages and runs focused privacy, local-authentication, and packaging tests. It then verifies both archive formats and checksums. It does not launch the packaged app or replace the full upstream test suite.
 
 ## Save a versioned build
 
@@ -32,8 +32,8 @@ The built-in token needs repository content write permission only for the releas
 
 ## Scope and updates
 
-This change configures packaging only. `DO_NOT_TRACK` and `T3CODE_TELEMETRY_ENABLED` disable telemetry in the build environment; these environment variables are **not** baked into the installed app. Removing runtime telemetry and cloud integration requires separate source changes and runtime verification.
+The runtime also disables product analytics, relay tracing, T3 Connect authentication and managed cloud connections, agent feedback uploads, and automatic desktop/server updates. The limits are built into the fork; build-time environment variables are not the enforcement mechanism. The desktop bootstrap requires macOS arm64. Direct LAN/private-network/SSH access and model-provider connections remain available. See [Privacy in this personal build](../user/telemetry.md).
 
-The packaging script is configured to use this fork's repository for its desktop update feed. Draft releases are not an automatic update channel. Runtime update behavior and all other outbound connections still need a separate review before treating this as a privacy-hardened build.
+The packaging script is configured to use this fork's repository for its desktop update feed. Draft releases are not an automatic update channel. Automatic updates are disabled by the built-in policy. Install subsequent versions manually; provider traffic and explicitly configured diagnostic exporters are separate from the disabled T3 services.
 
 Keep this workflow as a separate change when merging upstream. After each update, check the package filters, `setup-ci-deps`, the desktop artifact command, and the archive paths. The first successful GitHub run and a local installation test are required to confirm the installer works. Unsigned builds can trigger macOS Gatekeeper checks.
